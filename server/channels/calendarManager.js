@@ -422,7 +422,7 @@ export function createChannelManager({
     start() {
       if (enabled()) {
         void sweep();
-        const timer = setInterval(sweep, 15 * 60 * 1000);
+        const timer = setInterval(sweep, 2 * 60 * 1000);
         if (typeof timer.unref === "function") timer.unref();
       }
     },

@@ -56,7 +56,7 @@ export default function ChannelManager({cottages,request}) {
         <article><span>Needs attention</span><strong>{connections.filter(c=>c.stale||c.sync_status!=="ok").length}</strong></article>
         <article><span>Possible direct conflicts</span><strong>{conflicts.length}</strong></article>
       </div>
-      <p className="ew-ch-info">Ewalel checks imported dates every 15 minutes. Older or unreadable feeds may delay updates. Export links contain Ewalel bookings and maintenance only; connect the two provider calendars separately if both sell the same cottage. Never use iCal as a guarantee against simultaneous reservations.</p>
+      <p className="ew-ch-info">Ewalel checks imported dates every 2 minutes. Older or unreadable feeds may delay updates. Export links contain Ewalel bookings and maintenance only; connect the two provider calendars separately if both sell the same cottage. Never use iCal as a guarantee against simultaneous reservations.</p>
       {!units.length&&<p>No active cottages available.</p>}
       {units.map(cottage=><article className="ew-ch-cottage" key={cottage.id}>
         <header><h2>{cottage.name||cottage.id}</h2><span>{cottage.id}</span></header>
