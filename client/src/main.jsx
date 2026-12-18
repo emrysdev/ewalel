@@ -39,6 +39,7 @@ import ReportsSuite from "./components/ReportsSuite.jsx";
 import Guest from "./Guest.jsx";
 import VisitorAnalytics, { VisitTracker } from "./components/VisitorAnalytics.jsx";
 import CottageManagement from "./components/CottageManagement.jsx";
+import ChannelManager from "./components/ChannelManager.jsx";
 import ManualGuestRegistration from "./components/ManualGuestRegistration.jsx";
 
 // =====================================================
@@ -108,6 +109,7 @@ const tabs = [
   ["Dashboard", LayoutDashboard],
   ["Reservations", CalendarDays],
   ["Cottages", House],
+  ["Channel Manager", CalendarCheck],
   ["Guests", Users],
   ["Finance", Wallet],
   ["Reports & Analytics", FileBarChart],
@@ -120,6 +122,7 @@ const sections = {
   Dashboard: ["Dashboard"],
   Reservations: ["Bookings", "Booking Confirmation"],
   Cottages: ["Manage cottages"],
+  "Channel Manager": ["Calendar connections"],
   Guests: ["Guests"],
   Finance: ["Revenue & payments"],
   "Reports & Analytics": ["Analytics & exports"],
@@ -635,6 +638,8 @@ function App() {
                 setMobile(false);
               }}
             />
+          ) : tab === "Channel Manager" ? (
+            <ChannelManager cottages={cottages} request={(path, options) => api(path, options, token)} />
           ) : tab === "Facilities & Amenities" ? (
             <FacilitiesPanel />
           ) : tab === "Cottages" &&
@@ -1530,10 +1535,10 @@ function BookingActivityList({ booking, token }) {
     .ew-booking-activity-row.is-edited { color:#1769b3; }
     .ew-activity-unavailable { margin:9px 0 0; font-size:12px; color:#668086; }
   `}</style><div className="ew-booking-activity" aria-label="Booking activity history">
-    {activity.map(item => <div key={item.type} className={`ew-booking-activity-row is-${item.type}`}>
-      <span>{item.label}</span><strong>{item.value}</strong>
-    </div>)}
-  </div></>;
+      {activity.map(item => <div key={item.type} className={`ew-booking-activity-row is-${item.type}`}>
+        <span>{item.label}</span><strong>{item.value}</strong>
+      </div>)}
+    </div></>;
 }
 
 function CustomerRetention({ bookings, payments, cottages, token, onError, onNotice, refresh }) {
@@ -1567,8 +1572,8 @@ function CustomerRetention({ bookings, payments, cottages, token, onError, onNot
   const checkoutInstant = booking => {
     const rows = matchingStayRecords(booking);
     const candidates = [booking.actual_check_out, booking.actual_checkout,
-      ...rows.map(r => r.actual_check_out || r.actual_checkout),
-      ...rows.filter(r => r.event_type === "check_out").map(r => r.created_at)];
+    ...rows.map(r => r.actual_check_out || r.actual_checkout),
+    ...rows.filter(r => r.event_type === "check_out").map(r => r.created_at)];
     const valid = candidates.map(validInstant).filter(v => v != null);
     return valid.length ? Math.max(...valid) : null;
   };
@@ -1580,7 +1585,7 @@ function CustomerRetention({ bookings, payments, cottages, token, onError, onNot
     if (direct === "completed") return "completed";
     if (direct === "checked_out") return "checked_out"; // Missing timestamp: do not guess completion.
     if (direct === "checked_in" || direct === "in_stay") return "in_stay";
-    const latestEvent = [...rows].filter(r => r.event_type).sort((a,b) =>
+    const latestEvent = [...rows].filter(r => r.event_type).sort((a, b) =>
       (validInstant(b.created_at) || 0) - (validInstant(a.created_at) || 0))[0];
     if (latestEvent?.event_type === "check_out") return "checked_out";
     if (latestEvent?.event_type === "check_in") return "in_stay";
@@ -1665,7 +1670,7 @@ function CustomerRetention({ bookings, payments, cottages, token, onError, onNot
     setBusy(true); setModalError("");
     try {
       await api(`/admin/bookings/${encodeURIComponent(bookingApiId(refundModal))}/refund-decision`, {
-        method: "POST", body: JSON.stringify({decision:refundDecision, reason:refundDecisionReason.trim()})
+        method: "POST", body: JSON.stringify({ decision: refundDecision, reason: refundDecisionReason.trim() })
       }, token);
       if (refundDecision === "available") {
         const summary = await api(`/admin/bookings/${encodeURIComponent(bookingApiId(refundModal))}/refund-summary`, {}, token);
@@ -1676,7 +1681,7 @@ function CustomerRetention({ bookings, payments, cottages, token, onError, onNot
         onNotice(refundDecision === "not_available" ? "No-refund decision saved." : "Refund review saved for later.");
       }
       await refresh();
-    } catch(err) { setModalError(err.message); }
+    } catch (err) { setModalError(err.message); }
     finally { setBusy(false); }
   }
   async function completeRefund(refundId) {
@@ -1881,7 +1886,7 @@ main:has(> .breadcrumb):has(.ew-crm){max-width:1740px!important;width:calc(100% 
           <h3>Guest check-in & check-out</h3>
 
           {current.bookings
-             .map((b) => {
+            .map((b) => {
               const cancelled = b.status === "cancelled";
               const archived = archivedIds.has(String(b.id));
               const status = cancelled ? "cancelled" : stayStatus(b);
@@ -1984,13 +1989,13 @@ main:has(> .breadcrumb):has(.ew-crm){max-width:1740px!important;width:calc(100% 
               <button type="button" className="crm-btn crm-action-edit" disabled={busy || b.status === "cancelled" || archivedIds.has(String(b.id))} onClick={() => openAction("edit", b)}>Edit Booking</button>
               {b.status === "cancelled" ? <button type="button" className="crm-btn crm-action-cancel" onClick={() => openHistory(b)}>Cancellation History</button>
                 : stayStatus(b) === "in_stay" ? <button type="button" className="crm-btn crm-action-cancel" disabled={busy} onClick={() => openAction("early", b)}>Early Departure</button>
-                : !["not_checked_in"].includes(stayStatus(b)) ? <button type="button" className="crm-btn crm-action-cancel" disabled onClick={() => {}}>Stay already started</button>
-                : <button type="button" className="crm-btn crm-action-cancel" disabled={busy || archivedIds.has(String(b.id))} onClick={() => openAction("cancel", b)}>Cancel Booking</button>}
+                  : !["not_checked_in"].includes(stayStatus(b)) ? <button type="button" className="crm-btn crm-action-cancel" disabled onClick={() => { }}>Stay already started</button>
+                    : <button type="button" className="crm-btn crm-action-cancel" disabled={busy || archivedIds.has(String(b.id))} onClick={() => openAction("cancel", b)}>Cancel Booking</button>}
               <button type="button" className="crm-btn crm-action-blacklist" disabled={busy || !!blacklistedEntry} onClick={() => openAction("blacklist", b)}>{blacklistedEntry ? "Already Blacklisted" : "Blacklist Guest"}</button>
               <button type="button" className="crm-btn crm-action-refund" disabled={busy || (b.status !== "cancelled" && !futureRefundEligible(b))} onClick={() => b.status === "cancelled" ? openHistory(b) : openRefund(b)}>{b.status === "cancelled" ? "Refund History" : futureRefundEligible(b) ? "Refund Review" : "Refund Unavailable"}</button>
               <button type="button" className="crm-btn crm-action-delete" disabled={busy || archivedIds.has(String(b.id))} onClick={() => openAction("delete", b)}>{archivedIds.has(String(b.id)) ? "Archived" : "Delete Booking"}</button>
             </div>
-</div>
+          </div>
         })}{!current.bookings.length && <p>No bookings yet.</p>}</div>}
         {tab === "Activity & Notes" && <div><h3>Customer Activity & Notes</h3><form onSubmit={saveNote}><textarea className="crm-input" rows={3} placeholder="Add an internal customer service note" value={noteText} onChange={e => setNoteText(e.target.value)} required /><button className="crm-btn crm-primary" style={{ marginTop: 10 }} disabled={busy || !noteText.trim()}>Save Note</button></form><div style={{ marginTop: 18 }}>{notes.filter(n => customerRow && String(n.customer_id) === String(customerRow.id)).map(n => <div className="crm-booking" key={n.id}><p>{n.note}</p><small className="crm-muted">{date(n.created_at)}</small></div>)}{!customerRow && <p className="crm-muted">No saved customer notes.</p>}</div></div>}
         {tab === "Preferences" && <form onSubmit={savePreferences}><h3>Guest Preferences</h3><label>Preferred cottage<input className="crm-input" value={pref.preferred_cottage} onChange={e => setPref({ ...pref, preferred_cottage: e.target.value })} /></label><label style={{ display: "block", marginTop: 14 }}>Special requests<textarea className="crm-input" rows={4} value={pref.special_requests} onChange={e => setPref({ ...pref, special_requests: e.target.value })} /></label><label style={{ display: "flex", alignItems: "center", gap: 9, margin: "14px 0" }}><input type="checkbox" checked={pref.marketing_consent} onChange={e => setPref({ ...pref, marketing_consent: e.target.checked })} /> Marketing consent recorded</label><p className="crm-muted crm-mini">Only tick this when the guest has explicitly consented. This does not send messages.</p><button className="crm-btn crm-primary" disabled={busy}>Save Preferences</button></form>}
@@ -2036,16 +2041,16 @@ main:has(> .breadcrumb):has(.ew-crm){max-width:1740px!important;width:calc(100% 
         </button></div>
       </form>
     </div>}
-    {historyModal && <div className="ew-action-backdrop" onMouseDown={e => { if(e.target===e.currentTarget) setHistoryModal(null); }}>
+    {historyModal && <div className="ew-action-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setHistoryModal(null); }}>
       <div className="ew-action-modal" role="dialog" aria-modal="true" aria-label="Cancellation and refund history">
         <div className="ew-action-header"><div><div className="ew-action-eyebrow">EWALEL COTTAGES · AUDIT</div><h2>Cancellation & Refund History</h2><p>Reservation #{historyModal.ref || historyModal.id}</p></div><button type="button" className="ew-action-close" onClick={() => setHistoryModal(null)}>×</button></div>
         <div className="ew-action-body">
           {modalError && <p role="alert" className="ew-action-error">{modalError}</p>}
           {!historyData && !modalError && <p>Loading history…</p>}
           {historyData && <><p><strong>Booking status:</strong> {historyData.booking_status}</p><h3>Administrative actions</h3>
-            {historyData.actions.length ? historyData.actions.map(a => <p key={a.id}><strong>{a.action.replaceAll('_',' ')}</strong> · {date(a.created_at)} · {a.actor}<br/>{a.reason}</p>) : <p>No administrative actions recorded.</p>}
-            <h3>Refund ledger</h3>{historyData.refunds.length ? historyData.refunds.map(r => <p key={r.id}><strong>KES {Number(r.amount).toLocaleString()}</strong> · {r.method} · {r.status} · {date(r.created_at)}<br/>{r.reference || 'No receipt recorded'} · {r.reason}</p>) : <p>No refunds recorded.</p>}</>}
-        </div><div className="ew-action-footer"><button type="button" className="ew-action-secondary" onClick={() => setHistoryModal(null)}>Close</button><button type="button" className="ew-action-submit" onClick={() => {const b=historyModal;setHistoryModal(null);openRefund(b);}}>Review refund</button></div>
+            {historyData.actions.length ? historyData.actions.map(a => <p key={a.id}><strong>{a.action.replaceAll('_', ' ')}</strong> · {date(a.created_at)} · {a.actor}<br />{a.reason}</p>) : <p>No administrative actions recorded.</p>}
+            <h3>Refund ledger</h3>{historyData.refunds.length ? historyData.refunds.map(r => <p key={r.id}><strong>KES {Number(r.amount).toLocaleString()}</strong> · {r.method} · {r.status} · {date(r.created_at)}<br />{r.reference || 'No receipt recorded'} · {r.reason}</p>) : <p>No refunds recorded.</p>}</>}
+        </div><div className="ew-action-footer"><button type="button" className="ew-action-secondary" onClick={() => setHistoryModal(null)}>Close</button><button type="button" className="ew-action-submit" onClick={() => { const b = historyModal; setHistoryModal(null); openRefund(b); }}>Review refund</button></div>
       </div></div>}
     {refundModal && <div className="ew-action-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) setRefundModal(null) }}>
       <form className="ew-action-modal" role="dialog" aria-modal="true" aria-labelledby="ew-refund-title" onSubmit={submitRefund}>
@@ -2058,101 +2063,101 @@ main:has(> .breadcrumb):has(.ew-crm){max-width:1740px!important;width:calc(100% 
             </div>
             <div className="ew-refund-options" role="radiogroup" aria-label="Refund decision">
               {[
-                ["available","Refund available","Approve a full or partial refund for processing"],
-                ["not_available","No refund","Record that no refund will be issued"],
-                ["review_later","Review later","Keep the refund decision pending"]
-              ].map(([value,label,description]) => <label key={value} className={`ew-refund-option ${refundDecision===value?"is-selected":""}`}>
-                <input type="radio" name="ew-refund-eligibility" value={value} checked={refundDecision===value} onChange={()=>setRefundDecision(value)} disabled={busy}/>
+                ["available", "Refund available", "Approve a full or partial refund for processing"],
+                ["not_available", "No refund", "Record that no refund will be issued"],
+                ["review_later", "Review later", "Keep the refund decision pending"]
+              ].map(([value, label, description]) => <label key={value} className={`ew-refund-option ${refundDecision === value ? "is-selected" : ""}`}>
+                <input type="radio" name="ew-refund-eligibility" value={value} checked={refundDecision === value} onChange={() => setRefundDecision(value)} disabled={busy} />
                 <span><strong>{label}</strong><small>{description}</small></span>
               </label>)}
             </div>
             <label className="ew-refund-field">Decision reason <span className="ew-required">Required</span>
-              <textarea rows={3} maxLength={500} value={refundDecisionReason} onChange={e=>setRefundDecisionReason(e.target.value)} placeholder="Explain the decision for the audit history" />
+              <textarea rows={3} maxLength={500} value={refundDecisionReason} onChange={e => setRefundDecisionReason(e.target.value)} placeholder="Explain the decision for the audit history" />
             </label>
             <div className="ew-refund-decision-footer">
-              <button type="button" className="ew-action-submit" disabled={busy || refundDecisionReason.trim().length<3} onClick={saveRefundDecision}>{busy?"Saving…":"Save administrator decision"}</button>
+              <button type="button" className="ew-action-submit" disabled={busy || refundDecisionReason.trim().length < 3} onClick={saveRefundDecision}>{busy ? "Saving…" : "Save administrator decision"}</button>
             </div>
-            {refundSummary.decisions?.[0] && <p className="ew-refund-latest"><strong>Last saved:</strong> {refundSummary.decisions[0].decision.replaceAll("_"," ")} · {refundSummary.decisions[0].reason}</p>}
+            {refundSummary.decisions?.[0] && <p className="ew-refund-latest"><strong>Last saved:</strong> {refundSummary.decisions[0].decision.replaceAll("_", " ")} · {refundSummary.decisions[0].reason}</p>}
           </section>}
           {refundSummary ? <>
             <div className="ew-refund-totals"><span>Revised booking total: <b>{fmt(refundSummary.booking_total)}</b></span><span>Verified payments: <b>{fmt(refundSummary.verified_paid)}</b></span><span>Already refunded: <b>{fmt(refundSummary.completed_refunds)}</b></span><span>Maximum available for review: <b>{fmt(refundSummary.maximum_refundable)}</b></span></div>
             <div className="ew-refund-history"><h4>Refund history</h4>{(refundSummary.refunds || []).length ? refundSummary.refunds.map(r => <div className="ew-refund-history-row" key={r.id}><span>KES {Number(r.amount).toLocaleString()} · {r.method} · <strong>{r.status}</strong>{r.reference ? ` · ${r.reference}` : ""}</span>{r.status === "pending" && <button type="button" className="ew-action-secondary" disabled={busy} onClick={() => completeRefund(r.id)}>Verify receipt</button>}</div>) : <p>No previous refunds recorded.</p>}</div>
             {refundDecision === "available" && refundSummary.decisions?.[0]?.decision === "available" ? <section className="ew-refund-payout">
               <div className="ew-refund-section-head"><div><span className="ew-refund-step">STEP 2 · REFUND RECORD</span><h3>Record a pending refund</h3><p>No money is transferred by saving this form.</p></div></div>
-            <p className="ew-action-info">This creates a pending refund record only. Pay the guest separately using an approved provider, then verify the external receipt in the refund history. A completed stay requires post-stay approval.</p>
-            <div className="ew-action-grid">
-              {refundForm.method !== "cash" && <label>Refund amount (KES)<input required type="number" min="0.01" step="0.01" max={refundSummary.maximum_refundable} value={refundForm.amount} onChange={e => setRefundForm(f => ({ ...f, amount: e.target.value }))} /></label>}
-              <div className="ew-refund-method-picker" style={{gridColumn:"1 / -1"}}>
-                <strong className="ew-refund-method-title">Select refund payment method</strong>
-                <div className="ew-refund-method-choices" role="radiogroup" aria-label="Refund payment method">
-                  {[["mpesa", "M-PESA", "Refund to mobile money"], ["card", "Card", "Refund through card provider"], ["cash", "Cash", "Refund paid in person"]].map(([value, label, description]) => (
-                    <label key={value} className={`ew-refund-method-choice ${refundForm.method === value ? "is-selected" : ""}`}>
-                      <input type="radio" name="ew-refund-method" value={value} checked={refundForm.method === value}
-                        onChange={() => setRefundForm(f => ({ ...f, method: value, reference: "", cash_confirmed: false }))} disabled={busy} />
-                      <span><strong>{label}</strong><small>{description}</small></span>
+              <p className="ew-action-info">This creates a pending refund record only. Pay the guest separately using an approved provider, then verify the external receipt in the refund history. A completed stay requires post-stay approval.</p>
+              <div className="ew-action-grid">
+                {refundForm.method !== "cash" && <label>Refund amount (KES)<input required type="number" min="0.01" step="0.01" max={refundSummary.maximum_refundable} value={refundForm.amount} onChange={e => setRefundForm(f => ({ ...f, amount: e.target.value }))} /></label>}
+                <div className="ew-refund-method-picker" style={{ gridColumn: "1 / -1" }}>
+                  <strong className="ew-refund-method-title">Select refund payment method</strong>
+                  <div className="ew-refund-method-choices" role="radiogroup" aria-label="Refund payment method">
+                    {[["mpesa", "M-PESA", "Refund to mobile money"], ["card", "Card", "Refund through card provider"], ["cash", "Cash", "Refund paid in person"]].map(([value, label, description]) => (
+                      <label key={value} className={`ew-refund-method-choice ${refundForm.method === value ? "is-selected" : ""}`}>
+                        <input type="radio" name="ew-refund-method" value={value} checked={refundForm.method === value}
+                          onChange={() => setRefundForm(f => ({ ...f, method: value, reference: "", cash_confirmed: false }))} disabled={busy} />
+                        <span><strong>{label}</strong><small>{description}</small></span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="ew-refund-method-hint">
+                    {refundForm.method === "mpesa" ? "Send the refund separately through your approved M-PESA channel, then verify its transaction receipt."
+                      : refundForm.method === "card" ? "Process the refund separately through your card payment provider, then verify the refund reference."
+                        : "Issue the cash refund separately and retain a signed cash refund voucher."}
+                  </p>
+                </div>
+                {["mpesa", "card"].includes(refundForm.method) && (
+                  <div className="ew-refund-receipt-form">
+                    <label className="ew-refund-field">
+                      {refundForm.method === "mpesa" ? "M-PESA refund receipt / transaction ID" : "Card refund receipt / transaction ID"}
+                      <input type="text" required maxLength={120}
+                        placeholder={refundForm.method === "mpesa" ? "Enter M-PESA transaction code" : "Enter card provider refund reference"}
+                        value={refundForm.reference || ""}
+                        onChange={e => setRefundForm(f => ({ ...f, reference: e.target.value }))}
+                        disabled={busy} />
                     </label>
-                  ))}
-                </div>
-                <p className="ew-refund-method-hint">
-                  {refundForm.method === "mpesa" ? "Send the refund separately through your approved M-PESA channel, then verify its transaction receipt."
-                    : refundForm.method === "card" ? "Process the refund separately through your card payment provider, then verify the refund reference."
-                    : "Issue the cash refund separately and retain a signed cash refund voucher."}
-                </p>
+                    <p className="ew-refund-method-hint">Enter the reference from your payment provider. Saving this record does not independently verify or transfer the refund.</p>
+                  </div>
+                )}
+                {refundForm.method === "cash" && (
+                  <div className="ew-refund-cash-form">
+                    <label className="ew-refund-field">Cash refund amount (KES)
+                      <input type="number" min="0.01" step="0.01" max={refundSummary.maximum_refundable}
+                        required value={refundForm.amount}
+                        onChange={e => setRefundForm(f => ({ ...f, amount: e.target.value, cash_confirmed: false }))}
+                        disabled={busy} />
+                    </label>
+
+                    <div className="ew-refund-cash-confirm-box">
+                      <label className="ew-refund-cash-confirm">
+                        <input
+                          type="checkbox"
+                          checked={!!refundForm.cash_confirmed}
+                          onChange={(e) =>
+                            setRefundForm((f) => ({
+                              ...f,
+                              cash_confirmed: e.target.checked,
+                            }))
+                          }
+                          disabled={busy}
+                        />
+
+                        <span className="ew-refund-cash-confirm-content">
+                          {/* <strong>Confirm cash refund amount</strong> */}
+                          <span>
+                            I confirm that the cash refund amount has
+                            been counted and checked.
+                          </span>
+                        </span>
+                      </label>
+                    </div>
+
+                    <p className="ew-refund-method-hint">This confirms the amount only, not that the guest has received cash. Record guest acknowledgement and mark the refund completed only after payment.</p>
+                  </div>
+                )}
+                <p className="ew-refund-pending-note">Status: <strong>Pending</strong>. Receipt details are recorded for reconciliation; final completion requires independent verification.</p>
               </div>
-              {["mpesa", "card"].includes(refundForm.method) && (
-                <div className="ew-refund-receipt-form">
-                  <label className="ew-refund-field">
-                    {refundForm.method === "mpesa" ? "M-PESA refund receipt / transaction ID" : "Card refund receipt / transaction ID"}
-                    <input type="text" required maxLength={120}
-                      placeholder={refundForm.method === "mpesa" ? "Enter M-PESA transaction code" : "Enter card provider refund reference"}
-                      value={refundForm.reference || ""}
-                      onChange={e => setRefundForm(f => ({ ...f, reference: e.target.value }))}
-                      disabled={busy} />
-                  </label>
-                  <p className="ew-refund-method-hint">Enter the reference from your payment provider. Saving this record does not independently verify or transfer the refund.</p>
-                </div>
-              )}
-              {refundForm.method === "cash" && (
-                <div className="ew-refund-cash-form">
-                  <label className="ew-refund-field">Cash refund amount (KES)
-                    <input type="number" min="0.01" step="0.01" max={refundSummary.maximum_refundable}
-                      required value={refundForm.amount}
-                      onChange={e => setRefundForm(f => ({ ...f, amount: e.target.value, cash_confirmed: false }))}
-                      disabled={busy} />
-                  </label>
-                  
-<div className="ew-refund-cash-confirm-box">
-  <label className="ew-refund-cash-confirm">
-    <input
-      type="checkbox"
-      checked={!!refundForm.cash_confirmed}
-      onChange={(e) =>
-        setRefundForm((f) => ({
-          ...f,
-          cash_confirmed: e.target.checked,
-        }))
-      }
-      disabled={busy}
-    />
-
-    <span className="ew-refund-cash-confirm-content">
-      {/* <strong>Confirm cash refund amount</strong> */}
-      <span>
-        I confirm that the cash refund amount has
-        been counted and checked.
-      </span>
-    </span>
-  </label>
-</div>
-
-                  <p className="ew-refund-method-hint">This confirms the amount only, not that the guest has received cash. Record guest acknowledgement and mark the refund completed only after payment.</p>
-                </div>
-              )}
-              <p className="ew-refund-pending-note">Status: <strong>Pending</strong>. Receipt details are recorded for reconciliation; final completion requires independent verification.</p>
-            </div>
-            <label className="ew-post-stay-approval"><input type="checkbox" checked={!!refundForm.post_stay_adjustment} onChange={e => setRefundForm(f => ({...f, post_stay_adjustment: e.target.checked}))} /> Post-stay financial adjustment (guest has already checked in/out)</label>
-            {refundForm.post_stay_adjustment && <label className="ew-action-reason">Administrator approval notes (minimum 10 characters)<textarea rows={2} required minLength={10} value={refundForm.approval_note || ""} onChange={e => setRefundForm(f => ({...f, approval_note: e.target.value}))} /></label>}
-            <label className="ew-action-reason">Reason / approval notes<textarea required rows={3} value={refundForm.reason} onChange={e => setRefundForm(f => ({ ...f, reason: e.target.value }))} /></label>
+              <label className="ew-post-stay-approval"><input type="checkbox" checked={!!refundForm.post_stay_adjustment} onChange={e => setRefundForm(f => ({ ...f, post_stay_adjustment: e.target.checked }))} /> Post-stay financial adjustment (guest has already checked in/out)</label>
+              {refundForm.post_stay_adjustment && <label className="ew-action-reason">Administrator approval notes (minimum 10 characters)<textarea rows={2} required minLength={10} value={refundForm.approval_note || ""} onChange={e => setRefundForm(f => ({ ...f, approval_note: e.target.value }))} /></label>}
+              <label className="ew-action-reason">Reason / approval notes<textarea required rows={3} value={refundForm.reason} onChange={e => setRefundForm(f => ({ ...f, reason: e.target.value }))} /></label>
             </section> : <p className="ew-refund-guidance">To enter refund payment details, select <strong>Refund available</strong> and save the administrator decision above. No refund is issued for No refund or Review later.</p>}
           </> : !modalError ? <p>Loading verified payment information…</p> : <div className="ew-action-info">
             <p>Refund information could not be loaded. The booking cancellation is not reversed by this error.</p>

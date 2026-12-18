@@ -17,6 +17,8 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import compression from "compression";
 
+import { createChannelManager } from "./channels/calendarManager.js";
+
 
 
 // ======================================================
@@ -59,6 +61,8 @@ app.use(
     },
   })
 );
+
+
 
 // Rate limiting: keep public browsing responsive while protecting writes.
 // Limits apply per Express client IP; verify Railway proxy configuration.
@@ -296,7 +300,10 @@ function auth(req, res, next) {
 }
 
 
- // TEMPORARY PHOTO RESTORATION ENDPOINT
+ // Channel Manager: authenticated setup and token-protected iCal export.
+const channelManager = createChannelManager({ app, pool, auth, asyncRoute });
+
+// TEMPORARY PHOTO RESTORATION ENDPOINT
  // Remove after the photographs have been restored.
 
 app.post(
@@ -1457,7 +1464,7 @@ app.post("/api/bookings", asyncRoute(async (req, res) => {
        AND status <> 'cancelled'
        AND check_in < ?
        AND check_out > ?
-       LIMIT 1`,
+       LIMIT 1 FOR UPDATE`,
       [cottageId, check_out, check_in]
     );
 
@@ -1480,6 +1487,8 @@ app.post("/api/bookings", asyncRoute(async (req, res) => {
         error: "Cottage unavailable due to scheduled maintenance"
       });
     }
+
+    await channelManager.assertAvailable(conn, cottageId, check_in, check_out);
 
     const total = nights * Number(cottage.price);
 
@@ -1758,10 +1767,11 @@ app.patch("/api/admin/bookings/:id/details", auth, asyncRoute(async (req,res)=>{
     if(stays.some(x=>x.stay_status!=="not_checked_in")){await conn.rollback();return res.status(409).json({error:"Cannot edit an already checked-in or checked-out stay"});}
     const [units]=await conn.execute("SELECT id,price,cap,active FROM cottages WHERE id=? FOR UPDATE",[unit]);
     if(!units.length||!units[0].active||count>Number(units[0].cap)){await conn.rollback();return res.status(409).json({error:"Cottage unavailable or capacity exceeded"});}
-    const [overlap]=await conn.execute("SELECT id FROM bookings WHERE unit_id=? AND id<>? AND status<>'cancelled' AND check_in<? AND check_out>? LIMIT 1",[unit,id,end,start]);
+    const [overlap]=await conn.execute("SELECT id FROM bookings WHERE unit_id=? AND id<>? AND status<>'cancelled' AND check_in<? AND check_out>? LIMIT 1 FOR UPDATE",[unit,id,end,start]);
     if(overlap.length){await conn.rollback();return res.status(409).json({error:"Another booking occupies these dates"});}
     const [maintenance]=await conn.execute("SELECT id FROM maintenance WHERE cottage_id=? AND status IN ('scheduled','in_progress') AND scheduled_date>=? AND scheduled_date<? LIMIT 1",[unit,start,end]);
     if(maintenance.length){await conn.rollback();return res.status(409).json({error:"Maintenance overlaps these dates"});}
+    await channelManager.assertAvailable(conn, unit, start, end);
     await assertGuestsAllowed(conn,{name:b.name,phone:b.phone,email:b.email},companions);
     const nights=Math.round((Date.parse(end+'T12:00:00Z')-Date.parse(start+'T12:00:00Z'))/86400000);
     const total=nights*Number(units[0].price);
@@ -2998,7 +3008,9 @@ async function cottageAvailability(req, res) {
        AND status IN ('scheduled','in_progress')
      ORDER BY scheduled_date`, [cottageId]
   );
+  const external = await channelManager.publicBlocks(cottageId);
   const blocked = [
+    ...external.map(b => ({ type: "booking", start: b.start, end: b.end })),
     ...bookings.map(b => ({
       type: "booking",
       start: b.start,
@@ -3013,10 +3025,10 @@ async function cottageAvailability(req, res) {
   res.json({
     cottage_id: cottageId,
     capacity: Number(cottages[0].cap),
-    bookings,
+    bookings: [...bookings, ...external],
     maintenance,
     blocked,
-    booked_dates: bookings,
+    booked_dates: [...bookings, ...external],
     maintenance_dates: maintenance
   });
 }
@@ -3073,7 +3085,7 @@ app.post("/api/admin/manual-bookings", auth, asyncRoute(async (req, res) => {
       });
     }
     const [overlap] = await conn.execute(
-      "SELECT id FROM bookings WHERE unit_id=? AND status<>'cancelled' AND check_in<? AND check_out>? LIMIT 1",
+      "SELECT id FROM bookings WHERE unit_id=? AND status<>'cancelled' AND check_in<? AND check_out>? LIMIT 1 FOR UPDATE",
       [cottageId, end, start]
     );
     if (overlap.length) {
@@ -3094,6 +3106,7 @@ app.post("/api/admin/manual-bookings", auth, asyncRoute(async (req, res) => {
         error: "Cottage unavailable due to scheduled maintenance"
       });
     }
+    await channelManager.assertAvailable(conn, cottageId, start, end);
     const total = days * Number(cottage.price);
     if (!Number.isSafeInteger(total) || total <= 0 || cashReceived > total) {
       await conn.rollback();
@@ -3608,6 +3621,8 @@ app.use((err, req, res, next) => {
     return res.status(err.status).json({ error: err.message });
   }
 
+  if (err.status === 503) return res.status(503).json({ error: err.message });
+
   res.status(500).json({
     error: "Server error; check server logs"
   });
@@ -3625,6 +3640,8 @@ try {
   process.exit(1);
 }
 
+await channelManager.verifySchema();
 app.listen(PORT, "0.0.0.0", () => {
+  channelManager.start();
   console.log(`Ewalel running on port ${PORT}`);
 });
