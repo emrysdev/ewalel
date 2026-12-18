@@ -316,7 +316,7 @@ function PublicAvailabilityCalendar({ cottageId, checkIn, checkOut, onDatesChang
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
   const [month, setMonth] = useState(() => (checkIn || kenyaToday()).slice(0, 7));
-  const [choosing, setChoosing] = useState("checkin");
+  const [choosing, setChoosing] = useState(checkIn && !checkOut ? "checkout" : "checkin");
   const now = kenyaToday();
   const currentMonth = now.slice(0, 7);
 
@@ -335,7 +335,7 @@ function PublicAvailabilityCalendar({ cottageId, checkIn, checkOut, onDatesChang
     setMonth((checkIn || kenyaToday()).slice(0, 7));
 
     fetch(`${API}/api/cottages/${encodeURIComponent(cottageId)}/availability`, {
-      signal: controller.signal
+      signal: controller.signal, cache: "no-store"
     })
       .then(async response => {
         const data = await response.json().catch(() => ({}));
@@ -583,6 +583,49 @@ function to24Hour(hour, minute, period) {
 }
 
 
+// Homepage calendar: a separate date draft per selected cottage, using the
+// existing public calendar and live availability endpoint.
+function HomeCottageCalendar({ cottage, request, onBook }) {
+  const [dates, setDates] = useState({ start: request.start, end: request.end });
+  const [ready, setReady] = useState(false);
+  const changeDates = React.useCallback((start, end) => {
+    setDates(old => old.start === start && old.end === end ? old : { start, end });
+  }, []);
+  const selected = ready && dates.start >= kenyaToday() && dates.end > dates.start;
+  return <>
+    {request.start && request.end && (dates.start !== request.start || dates.end !== request.end) &&
+      <p className="ew-home-cal-note" role="status">Your current selection differs from the original search. Review your dates below.</p>}
+    <PublicAvailabilityCalendar cottageId={String(cottage.id)} checkIn={dates.start}
+      checkOut={dates.end} onDatesChange={changeDates} onReadyChange={setReady} />
+    <div className="ew-home-cal-action">
+      <small>Availability is rechecked in the booking form and when your reservation is submitted.</small>
+      <button type="button" disabled={!selected} onClick={() => onBook(cottage.id, dates.start, dates.end)}>
+        Continue to booking <ArrowRight size={17}/>
+      </button>
+    </div>
+  </>;
+}
+
+function HomeAvailabilityPreview({ cottages, loading, guests, request, onBook }) {
+  const eligible = cottages.filter(c => Number.isInteger(Number(guests)) && Number(guests) > 0 && Number(c.capacity) >= Number(guests));
+  const [chosenId, setChosenId] = useState(request.cottage);
+  const selected = eligible.find(c => String(c.id) === chosenId) || eligible[0];
+  return <section id="ew-home-availability" className="ew-home-cal" aria-labelledby="ew-home-cal-title">
+    <div className="ew-home-cal-heading">
+      <div><h2 id="ew-home-cal-title">Cottage availability</h2><p>Choose a cottage, then select your check-in and check-out dates.</p></div>
+    </div>
+    {loading ? <p role="status">Loading cottages…</p> : !selected ? <p role="status">No cottages match your guest count. Adjust the number of guests above.</p> : <>
+      <div className="ew-home-cal-cottages" role="group" aria-label="Choose cottage">
+        {eligible.map(c => <button type="button" key={c.id} aria-pressed={String(selected.id) === String(c.id)}
+          onClick={() => setChosenId(String(c.id))}>
+          {c.name} <small>Up to {c.capacity} guests</small>
+        </button>)}
+      </div>
+      <HomeCottageCalendar key={String(selected.id)} cottage={selected} request={request} onBook={onBook}/>
+    </>}
+  </section>;
+}
+
 export default function Guest() {
   const [page, setPage] = useState("Home");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -611,6 +654,7 @@ export default function Guest() {
       previous.map((guest, i) => i === index ? { ...guest, name: value } : guest)
     );
   }
+  const [homeAvailabilityRequest, setHomeAvailabilityRequest] = useState(null);
   const [availabilityReady, setAvailabilityReady] = useState(false);
   const changeAvailabilityReady = React.useCallback(value => setAvailabilityReady(value), []);
   const changeCalendarDates = React.useCallback((start, end) => { setCheckin(start); setCheckout(end); setMpesaAcknowledged(false); }, []);
@@ -734,7 +778,55 @@ export default function Guest() {
   const mpesaPaidAmountValid = !mpesaReceipt.trim() || (mpesaAmountPaid.trim() !== "" && Number.isFinite(Number(mpesaAmountPaid)) && Number(mpesaAmountPaid) > 0);
   const paymentReady = payment === "mpesa" ? (mpesaPhoneValid && mpesaAcknowledged && mpesaPaidAmountValid) : payment === "cash" ? cashAcknowledged : true;
 
-  useEffect(() => { setCheckin(""); setCheckout(""); setAvailabilityReady(false); }, [chosen]);
+  function changeCottage(value) {
+    const next = String(value);
+    if (next === chosen) return;
+    setChosen(next);
+    setCheckin("");
+    setCheckout("");
+    setAvailabilityReady(false);
+    setBookingStep(1);
+    setPolicyAccepted(false);
+    setMpesaAcknowledged(false);
+    setCashAcknowledged(false);
+  }
+
+  useEffect(() => {
+    if (page !== "Home" || !homeAvailabilityRequest) return;
+    const frame = window.requestAnimationFrame(() =>
+      document.getElementById("ew-home-availability")?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+    return () => window.cancelAnimationFrame(frame);
+  }, [page, homeAvailabilityRequest]);
+
+  function showHomeAvailability() {
+    const start = checkin && checkin >= kenyaToday() ? checkin : "";
+    const end = start && checkout > start ? checkout : "";
+    setError("");
+    setHomeAvailabilityRequest(old => ({ start, end, cottage: chosen, revision: (old?.revision || 0) + 1 }));
+  }
+
+  function bookFromHome(id, start, end) {
+    const next = String(id);
+    const selectedCottage = cottages.find(c => String(c.id) === next);
+    if (!selectedCottage || !start || !end || start < kenyaToday() || end <= start ||
+        !Number.isInteger(Number(guests)) || Number(guests) < 1 ||
+        Number(guests) > Number(selectedCottage.capacity)) {
+      setError("Please select valid dates and a cottage that accommodates your guests.");
+      return;
+    }
+    setChosen(next);
+    setCheckin(start);
+    setCheckout(end);
+    setAvailabilityReady(false);
+    setBookingStep(1);
+    setStepError("");
+    setPolicyAccepted(false);
+    setMpesaAcknowledged(false);
+    setCashAcknowledged(false);
+    setHomeAvailabilityRequest(null);
+    navigate("Book a Stay");
+  }
 
   function showHomeCottages() {
     setPage("Home");
@@ -982,7 +1074,7 @@ export default function Guest() {
               <label><CalendarDays size={20}/><span><strong>Check-in</strong><input type="date" min={kenyaToday()} value={checkin} onChange={e => {setCheckin(e.target.value);if(checkout && checkout <= e.target.value)setCheckout("");}} aria-label="Check-in date" /></span></label>
               <label><CalendarDays size={20}/><span><strong>Check-out</strong><input type="date" min={checkin || kenyaToday()} value={checkout} onChange={e => setCheckout(e.target.value)} aria-label="Check-out date" /></span></label>
               <label><Users size={20}/><span><strong>Guests</strong><select value={guests} onChange={e => changeGuestCount(e.target.value)} aria-label="Number of guests">{Array.from({length:10},(_,i)=>i+1).map(n=><option key={n} value={n}>{n} {n===1?"Guest":"Guests"}</option>)}</select></span></label>
-              <button type="button" onClick={() => {if(!checkin || !checkout || checkout <= checkin){setError("Please select valid check-in and check-out dates.");return;}setError("");showHomeCottages();}}>Check Availability <ArrowRight size={17}/></button>
+              <button type="button" onClick={showHomeAvailability} aria-expanded={Boolean(homeAvailabilityRequest)} aria-controls="ew-home-availability">Check Availability <ArrowRight size={17}/></button>
             </div>
           </section>
           {error && <p className="nature-home-error" role="alert">{error}</p>}
@@ -998,15 +1090,18 @@ export default function Guest() {
               {loading ? <p>Loading cottages…</p> : cottages.filter(c=>Number(c.capacity)>=Number(guests)).length===0 ? <p>No cottages match the selected guest count.</p> : cottages.filter(c=>Number(c.capacity)>=Number(guests)).map((c,index)=>(
                 <article className="nature-cottage-tile" key={c.id}>
                   <div className="nature-tile-photo">
-                    <CottageGallery cottage={c} fallback={photos[index%photos.length]} onBook={()=>{setChosen(String(c.id));navigate("Book a Stay");}} />
+                    <CottageGallery cottage={c} fallback={photos[index%photos.length]} onBook={()=>{changeCottage(c.id);navigate("Book a Stay");}} />
                     <span>{c.name}</span>
                   </div>
                   <div className="nature-tile-meta"><span><Users size={14}/> Up to {c.capacity} Guests</span><span><MapPin size={14}/> {c.location || "Lake Elementaita"}</span></div>
-                  <div className="nature-tile-bottom"><strong>{money(c.nightly_rate)} <small>/ night</small></strong><button type="button" onClick={()=>{setChosen(String(c.id));navigate("Book a Stay");}}>Book now <ArrowRight size={15}/></button></div>
+                  <div className="nature-tile-bottom"><strong>{money(c.nightly_rate)} <small>/ night</small></strong><button type="button" onClick={()=>{changeCottage(c.id);navigate("Book a Stay");}}>Book now <ArrowRight size={15}/></button></div>
                 </article>
               ))}
             </div>
           </section>
+          {homeAvailabilityRequest && <HomeAvailabilityPreview key={homeAvailabilityRequest.revision}
+            cottages={cottages} loading={loading} guests={guests} request={homeAvailabilityRequest}
+            onBook={bookFromHome} />}
           <section className="nature-benefits" aria-label="Why stay at Ewalel">
             <div><TreePine/><span><strong>Peaceful Location</strong><small>A serene retreat in the heart of nature</small></span></div>
             <div><Waves/><span><strong>Nature &amp; Wildlife</strong><small>Close to Lake Elementaita's rich ecosystem</small></span></div>
@@ -1043,7 +1138,7 @@ export default function Guest() {
     <select
       required
       value={chosen}
-      onChange={(e) => setChosen(e.target.value)}
+      onChange={(e) => changeCottage(e.target.value)}
     >
       <option value="">Select cottage</option>
       {cottages.map((c) => (
@@ -1118,7 +1213,7 @@ export default function Guest() {
                   <p>How many people will be staying at Ewalel Cottages?</p>
                   <label>
                     Number of guests
-                    <input type="number" min="0" max={cottage?.capacity || 1}
+                    <input type="number" min="1" max={cottage?.capacity || 1}
                       value={guests} onChange={e => { changeGuestCount(e.target.value); setStepError(""); }} />
                   </label>
                   <p className="ew-note">Standard check-in: 2:00 PM · Check-out: 10:00 AM (Kenya time).</p>
@@ -1516,22 +1611,6 @@ export default function Guest() {
         <div className="ew-footer-bottom">
           © {new Date().getFullYear()} Ewalel Cottages.
           All rights reserved.
-          <a
-            href="https://www.probantum.com.au/"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Designed by ProBantum Technologies (opens in a new tab)"
-            style={{
-              display: "flex", alignItems: "center", justifyContent: "center",
-              gap: 7, marginTop: 10, fontSize: "0.75rem", opacity: 0.85,
-              color: "inherit", textDecoration: "none"
-            }}
-          >
-            <span>Designed by</span>
-            <img src="images/probantum-logo.png" alt="" width="25" height="25"
-              loading="lazy" style={{ width: 25, height: 25, objectFit: "contain" }} />
-            <span style={{ fontWeight: 600 }}>ProBantum Technologies</span>
-          </a>
         </div>
       </footer>
     </div>

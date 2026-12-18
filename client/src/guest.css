@@ -1965,3 +1965,52 @@ body {
 /* Pink remains a small brand accent rather than the primary button colour. */
 .ew-site .ew-step-policy { border-color: #d88fa1; }
 .ew-site .ew-photo-thumb.active { border-color: #174b39; }
+
+/* Scoped homepage availability only. Existing booking calendar CSS is reused. */
+.ew-site .ew-home-cal{box-sizing:border-box;width:calc(100% - 48px);max-width:1428px;margin:0 auto 44px;padding:clamp(18px,3vw,38px);background:#fffdf8;border:1px solid #dce4d9;border-radius:20px;color:#153b2c;box-shadow:0 12px 32px rgba(24,52,37,.07);scroll-margin-top:96px}
+.ew-site .ew-home-cal-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.ew-site .ew-home-cal-heading h2{margin:0 0 6px;color:#163c2b;font-size:clamp(23px,3vw,32px);line-height:1.2}
+.ew-site .ew-home-cal-heading p{margin:0;color:#526b60;font-size:14px}
+.ew-site .ew-home-cal-cottages{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.ew-site .ew-home-cal-cottages button{flex:1;min-width:140px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border:1px solid #cddbd0;border-radius:12px;background:white;color:#163c2b;font:inherit;font-weight:700;cursor:pointer}
+.ew-site .ew-home-cal-cottages button small{font-size:11px;font-weight:500;color:inherit}
+.ew-site .ew-home-cal-cottages button[aria-pressed=true]{background:#174a38;border-color:#174a38;color:white}
+.ew-site .ew-home-cal-cottages button:focus-visible,.ew-site .ew-home-cal-action button:focus-visible{outline:3px solid #c8a45f;outline-offset:3px}
+.ew-site .ew-home-cal .ew-availability-calendar{margin:0;width:100%;min-width:0;box-sizing:border-box}
+.ew-site .ew-home-cal .ew-calendar-day{min-width:0}
+.ew-site .ew-home-cal .ew-calendar-intro{display:none}
+.ew-site .ew-home-cal-note{margin:0 0 12px;color:#77541e;font-size:13px;line-height:1.5}
+.ew-site .ew-home-cal-action{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:20px}
+.ew-site .ew-home-cal-action small{color:#526b60;font-size:12px;line-height:1.5}
+.ew-site .ew-home-cal-action button{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:0;border-radius:11px;padding:13px 19px;background:#174a38;color:white;font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
+.ew-site .ew-home-cal-action button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:600px){.ew-site .ew-home-cal{width:calc(100% - 24px);padding:14px;border-radius:14px;margin-bottom:26px;scroll-margin-top:82px}.ew-site .ew-home-cal-cottages{gap:8px}.ew-site .ew-home-cal-cottages button{min-width:120px;flex-direction:column;align-items:flex-start;padding:10px}.ew-site .ew-home-cal-action{align-items:stretch;flex-direction:column}.ew-site .ew-home-cal-action button{width:100%}}
+
+/* Homepage calendar: match actual Guest.jsx state classes. */
+.ew-site .ew-home-cal .ew-calendar-jump-grid select {
+  width:100%; min-width:0; min-height:42px; padding:10px 14px; border-radius:10px;
+}
+.ew-site .ew-home-cal .ew-calendar-days > button.ew-calendar-day {
+  appearance:none; background:#e9f4ee; border:1px solid #91b6a4;
+  color:#102f25; font-weight:700; padding:0; box-shadow:none; opacity:1;
+}
+.ew-site .ew-home-cal .ew-calendar-days > button.ew-calendar-day:disabled {
+  background:#edf1ed; border-color:#d0dad2; color:#687770; opacity:1;
+}
+.ew-site .ew-home-cal .ew-calendar-days > button.ew-calendar-day.ew-date-booking {
+  background:#f4c6c7; border-color:#bf737d; color:#722b38;
+}
+.ew-site .ew-home-cal .ew-calendar-days > button.ew-calendar-day.ew-date-maintenance {
+  background:#f5dfa9; border-color:#b48a37; color:#65450d;
+}
+.ew-site .ew-home-cal .ew-calendar-days > button.ew-calendar-day.ew-date-within:not(:disabled):not(.ew-date-booking):not(.ew-date-maintenance) {
+  background:#b9ddc7; border-color:#4a8867; color:#102f25;
+}
+.ew-site .ew-home-cal .ew-calendar-days > button.ew-calendar-day.ew-date-selected {
+  background:#102f25; border:2px solid #102f25; color:#fff;
+}
+.ew-site .ew-home-cal .ew-calendar-days > button.ew-calendar-day:not(:disabled):hover { filter:brightness(.93); }
+.ew-site .ew-home-cal .ew-legend-available { background:#e9f4ee; }
+.ew-site .ew-home-cal .ew-legend-booked { background:#f4c6c7; }
+.ew-site .ew-home-cal .ew-legend-maintenance { background:#f5dfa9; }
+.ew-site .ew-home-cal .ew-legend-selected { background:#102f25; }
